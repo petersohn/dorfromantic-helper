@@ -1,4 +1,6 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+/// <reference types="vitest/jsdom" />
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapService, tileMapKey } from './map.service';
 import {
   Edge,
@@ -13,9 +15,18 @@ describe('MapService', () => {
   let service: MapService;
 
   beforeEach(() => {
+    // Node's localStorage can shadow jsdom's storage.
+    const storage = jsdom.window.localStorage;
+    storage.clear();
+    vi.stubGlobal('localStorage', storage);
+
     service = new MapService();
     service.setWindowSize(new PhysicalCoordinate(800, 600));
     service.init();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   function findEdge(edges: LogicalItem<Edge>[], x: number, y: number) {
@@ -254,18 +265,18 @@ describe('MapService', () => {
 
     it('should remove last placed tile', () => {
       service.addCandidate(new LogicalCoordinate(1, 0));
-      service.undoPlacement();
+      service.undoPlacement(false);
       expect(service.tiles()).toHaveLength(1);
     });
 
     it('should restore candidate', () => {
       service.addCandidate(new LogicalCoordinate(1, 0));
-      service.undoPlacement();
+      service.undoPlacement(false);
       expect(service.candidate().isComplete()).toBe(true);
     });
 
     it('should do nothing when history is empty', () => {
-      service.undoPlacement();
+      service.undoPlacement(false);
       expect(service.tiles()).toHaveLength(1);
     });
   });
@@ -553,7 +564,7 @@ describe('MapService', () => {
       service.addCandidate(new LogicalCoordinate(2, 0));
       expect(service.tiles()).toHaveLength(3);
 
-      service.undoPlacement();
+      service.undoPlacement(false);
       expect(service.tiles()).toHaveLength(2);
       expect(service.candidate().isComplete()).toBe(true);
     });
