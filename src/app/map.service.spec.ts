@@ -370,25 +370,69 @@ describe('MapService', () => {
   });
 
   describe('serializeGame and deserializeGame', () => {
-    it('should serialize game state', () => {
+    it('should serialize and autosave game state with single-character keys', () => {
+      service.displayPosition.set(
+        new DisplayPosition(new PhysicalCoordinate(10, -5), 3),
+      );
+      service.addMark(new LogicalCoordinate(1, 0));
+      service.addMark(new LogicalCoordinate(2, 0));
       service.fillTile(TileType.Forest);
       service.addCandidate(new LogicalCoordinate(1, 0));
 
       const serialized = service.serializeGame();
-      expect(serialized).toContain('tiles');
-      expect(serialized).toContain('offset');
+      expect(JSON.parse(serialized)).toEqual({
+        o: { x: 10, y: -5 },
+        z: 3,
+        t: [
+          { c: { x: 0, y: 0 }, i: [1, 1, 1, 1, 1, 1] },
+          { c: { x: 1, y: 0 }, i: [2, 2, 2, 2, 2, 2] },
+        ],
+        h: [{ c: { x: 1, y: 0 }, m: true }],
+        m: [{ x: 2, y: 0 }],
+      });
+      expect(window.localStorage.getItem('Game')).toBe(serialized);
     });
 
-    it('should deserialize game state', () => {
-      service.fillTile(TileType.Forest);
-      service.addCandidate(new LogicalCoordinate(1, 0));
+    const coordinate = new LogicalCoordinate(1, 0);
+    const offset = { x: 10, y: -5 };
+    const mark = { x: 2, y: 0 };
+    const items = ['Forest', 2, 2, 2, 2, 2];
+    const legacy = {
+      offset,
+      tiles: [{ coordinate, item: items }],
+      history: [{ coordinate, hadMark: true }],
+      marks: [mark],
+    };
 
-      const serialized = service.serializeGame();
-      const newService = new MapService();
-      newService.setWindowSize(new PhysicalCoordinate(800, 600));
-      newService.deserializeGame(serialized);
+    it.each([
+      [
+        'compact',
+        {
+          o: offset,
+          z: 3,
+          t: [{ c: coordinate, i: items }],
+          h: [{ c: coordinate, m: true }],
+          m: [mark],
+        },
+      ],
+      ['legacy with zoomLevel', { ...legacy, zoomLevel: 3 }],
+      ['legacy with zoom', { ...legacy, zoom: 21.51 }],
+    ])('should load %s saves with working undo', (_, save) => {
+      service.deserializeGame(JSON.stringify(save));
 
-      expect(newService.tiles()).toHaveLength(2);
+      expect(service.displayPosition()).toEqual(
+        new DisplayPosition(new PhysicalCoordinate(10, -5), 3),
+      );
+      expect(service.tiles()).toHaveLength(1);
+      expect(service.tiles()[0].item.getItem(0)).toBe(TileType.Forest);
+      expect(service.marks()).toEqual([mark]);
+      expect(service.canUndoPlacement()).toBe(true);
+
+      service.undoPlacement(false);
+
+      expect(service.tiles()).toHaveLength(0);
+      expect(service.marks()).toEqual([mark, coordinate]);
+      expect(service.canUndoPlacement()).toBe(false);
     });
 
     it('should throw on bad input', () => {

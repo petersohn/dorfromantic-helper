@@ -307,21 +307,34 @@ export class MapService {
   }
 
   public serializeGame(): string {
-    const data: any = {
-      offset: this.displayPosition().offset,
-      zoomLevel: this.displayPosition().zoomLevel,
-      tiles: this.tiles().map((t) => ({
-        coordinate: t.coordinate,
-        item: t.item.serialize(),
+    const data = {
+      o: this.displayPosition().offset,
+      z: this.displayPosition().zoomLevel,
+      t: this.tiles().map((t) => ({
+        c: t.coordinate,
+        i: t.item.serialize(),
       })),
-      history: this.history,
-      marks: this.marks(),
+      h: this.history.map((item) => ({ c: item.coordinate, m: item.hadMark })),
+      m: this.marks(),
     };
     return JSON.stringify(data);
   }
 
   public deserializeGame(input: string) {
-    const data = JSON.parse(input);
+    const save = JSON.parse(input);
+    const tiles = save?.t;
+    const data = Array.isArray(tiles)
+      ? {
+          offset: save.o,
+          zoomLevel: save.z,
+          tiles: tiles.map(({ c, i }) => ({ coordinate: c, item: i })),
+          history: save.h?.map(({ c, m }: { c: unknown; m?: unknown }) => ({
+            coordinate: c,
+            hadMark: m,
+          })),
+          marks: save.m,
+        }
+      : save;
     if (
       !this.is_coordinate(data.offset) ||
       !(
