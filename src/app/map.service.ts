@@ -221,7 +221,7 @@ export class MapService {
 
   public rotateCandidate(delta: number) {
     const amount = delta > 0 ? -1 : 1;
-    this.updateCandidate((c) => c.rotate(amount));
+    this.candidate_.update((c) => c.rotate(amount));
   }
 
   public undoPlacement(jump: boolean): void {

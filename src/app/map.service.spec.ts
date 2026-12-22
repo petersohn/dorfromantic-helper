@@ -196,6 +196,16 @@ describe('MapService', () => {
       expect(after.getItem(0)).toBe(TileType.Field);
       expect(after.getItem(5)).toBe(TileType.Forest);
     });
+
+    it('should preserve active edge filters when rotating the candidate', () => {
+      service.addTile(TileType.Forest);
+      service.fillTile(TileType.Grassland);
+      service.setEdgeTypeFilter(TileType.Grassland, true);
+
+      service.rotateCandidate(1);
+
+      expect(service.edgeTypeFilters()).toEqual(new Set([TileType.Grassland]));
+    });
   });
 
   describe('canAddCandidate', () => {
@@ -786,9 +796,10 @@ describe('MapService', () => {
       expect(service.edgeTypeFilters().has(TileType.Forest)).toBe(true);
       expect(service.filteredEdges()).toHaveLength(0);
 
-      service.rotateCandidate(1);
+      service.clearCandidate();
       expect(service.edgeTypeFilters().size).toBe(0);
 
+      service.fillTile(TileType.Grassland);
       service.setEdgeTypeFilter(TileType.Grassland, true);
       service.reset();
       expect(service.edgeTypeFilters().size).toBe(0);
