@@ -66,24 +66,31 @@ export function drawEdge(
   radius: number,
   hasMark: boolean,
   showAll = true,
+  rejected = false,
 ): void {
   const vertices = getVertices(center, radius);
   const isGood = edge.isGood();
 
-  const color = hasMark
-    ? isGood
-      ? '#f2a'
-      : '#ff0'
-    : isGood
-      ? goodValueColors[edge.good]
-      : '#999';
+  const color = rejected
+    ? '#bbb'
+    : hasMark
+      ? isGood
+        ? '#f2a'
+        : '#ff0'
+      : isGood
+        ? goodValueColors[edge.good]
+        : '#999';
   ctx.strokeStyle = color;
   ctx.lineWidth = Math.max(2, radius / 10);
   ctx.beginPath();
   drawOutline(ctx, vertices);
+  if (rejected) {
+    ctx.fillStyle = hasMark ? '#ddd' : '#f2f2f2';
+    ctx.fill();
+  }
   ctx.stroke();
 
-  ctx.fillStyle = color;
+  ctx.fillStyle = rejected ? '#606060' : color;
   ctx.font = `${radius * 0.65}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

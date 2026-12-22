@@ -4,6 +4,14 @@
       <div class="label">
         {{ tileTypes[key].displayName }}
       </div>
+      <input
+        class="edge-filter"
+        type="checkbox"
+        [checked]="edgeTypeFilters().has(key)"
+        [disabled]="!canFilterEdgeType(key)"
+        [attr.aria-label]="'Require ' + tileTypes[key].displayName + ' edge'"
+        (change)="setEdgeTypeFilter(key, $event)"
+      />
       @if (tileTypes[key].normal) {
         <button
           class="add-item"

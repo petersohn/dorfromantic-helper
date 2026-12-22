@@ -238,6 +238,7 @@ export class MapComponent implements OnInit {
     const edgesToDraw = edges
       .map((e) => ({
         hasMark: this.mapService.hasMark(e.coordinate),
+        rejected: !this.mapService.edgePassesTypeFilter(e.item),
         coordinate: displayPosition.screen2Physical(
           logical2Screen(e.coordinate),
         ),
@@ -247,7 +248,10 @@ export class MapComponent implements OnInit {
 
     const goodness = (e: PhysicalItem<Edge> & { hasMark: boolean }) =>
       (!e.item.isGood() ? 0 : e.item.good) + (e.hasMark ? 6 : 0);
-    edgesToDraw.sort((a, b) => goodness(a) - goodness(b));
+    edgesToDraw.sort(
+      (a, b) =>
+        Number(b.rejected) - Number(a.rejected) || goodness(a) - goodness(b),
+    );
 
     for (const edge of edgesToDraw) {
       drawEdge(
@@ -256,6 +260,8 @@ export class MapComponent implements OnInit {
         edge.coordinate,
         displayPosition.zoom(),
         edge.hasMark,
+        true,
+        edge.rejected,
       );
     }
 

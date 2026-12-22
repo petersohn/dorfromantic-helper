@@ -1,5 +1,6 @@
-import { PhysicalCoordinate, LogicalCoordinate } from './mapTypes';
+import { Edge, PhysicalCoordinate, LogicalCoordinate } from './mapTypes';
 import {
+  drawEdge,
   shouldDraw,
   hexagonEdgeMidpoints,
   screen2Logical,
@@ -8,6 +9,45 @@ import {
 import { describe, expect, it } from 'vitest';
 
 describe('drawHelper', () => {
+  describe('drawEdge', () => {
+    it.each([
+      { hasMark: true, background: '#ddd' },
+      { hasMark: false, background: '#f2f2f2' },
+    ])(
+      'should gray rejected edges with hasMark=$hasMark',
+      ({ hasMark, background }) => {
+        const fillColors: string[] = [];
+        const ctx = {
+          beginPath() {},
+          moveTo() {},
+          lineTo() {},
+          stroke() {},
+          fill() {
+            fillColors.push(
+              String((this as unknown as CanvasRenderingContext2D).fillStyle),
+            );
+          },
+          fillText() {},
+          fillStyle: '',
+        } as unknown as CanvasRenderingContext2D;
+
+        drawEdge(
+          ctx,
+          new Edge(1, 0),
+          new PhysicalCoordinate(0, 0),
+          10,
+          hasMark,
+          true,
+          true,
+        );
+
+        expect(ctx.strokeStyle).toBe('#bbb');
+        expect(ctx.fillStyle).toBe('#606060');
+        expect(fillColors).toEqual([background]);
+      },
+    );
+  });
+
   describe('shouldDraw', () => {
     it('should return true when center is within bounds', () => {
       const size = new PhysicalCoordinate(100, 100);

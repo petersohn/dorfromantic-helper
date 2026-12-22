@@ -81,6 +81,11 @@ export class MapService {
   private readonly tiles_ = signal<LogicalItem<Tile>[]>([]);
   public readonly tiles = computed(() => this.tiles_());
   public readonly edges = computed(() => this.getEdges());
+  private readonly edgeTypeFilters_ = signal<ReadonlySet<TileType>>(new Set());
+  public readonly edgeTypeFilters = computed(() => this.edgeTypeFilters_());
+  public readonly filteredEdges = computed(() =>
+    this.edges().filter((edge) => this.edgePassesTypeFilter(edge.item)),
+  );
 
   private history: HistoryItem[] = [];
   private candidateHistory: Tile[] = [];
@@ -162,7 +167,7 @@ export class MapService {
     this.history = [];
     this.candidateStack = [];
     this.markMap = new Map();
-    this.candidate_.set(new Tile());
+    this.setCandidate(new Tile());
     this.candidateHistory = [];
 
     this.updateCanUndoPlacement();
@@ -216,7 +221,7 @@ export class MapService {
 
   public rotateCandidate(delta: number) {
     const amount = delta > 0 ? -1 : 1;
-    this.candidate_.update((c) => c.rotate(amount));
+    this.updateCandidate((c) => c.rotate(amount));
   }
 
   public undoPlacement(jump: boolean): void {
@@ -262,7 +267,7 @@ export class MapService {
       return;
     }
 
-    this.candidate_.set(tile);
+    this.setCandidate(tile);
     this.updateCanUndoTile();
   }
 
@@ -409,7 +414,7 @@ export class MapService {
   }
 
   public addTile(type: TileType) {
-    this.candidate_.update((c) => {
+    this.updateCandidate((c) => {
       if (c.isComplete()) {
         throw new Error('Tile is full');
       }
@@ -421,7 +426,7 @@ export class MapService {
   }
 
   public fillTile(type: TileType) {
-    this.candidate_.update((c) => {
+    this.updateCandidate((c) => {
       if (c.isComplete()) {
         throw new Error('Tile is full');
       }
@@ -436,6 +441,45 @@ export class MapService {
     this.popCandidate();
     this.candidateHistory = [];
     this.updateCanUndoTile();
+  }
+
+  public canFilterEdgeType(type: TileType): boolean {
+    const candidate = this.candidate();
+    if (!candidate.isComplete()) {
+      return false;
+    }
+
+    for (let side = 0; side < 6; ++side) {
+      if (this.doesMatch(candidate.getItem(side), type)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public setEdgeTypeFilter(type: TileType, enabled: boolean): void {
+    if (enabled && !this.canFilterEdgeType(type)) {
+      return;
+    }
+
+    this.edgeTypeFilters_.update((filters) => {
+      const updated = new Set(filters);
+      if (enabled) {
+        updated.add(type);
+      } else {
+        updated.delete(type);
+      }
+      return updated;
+    });
+  }
+
+  public edgePassesTypeFilter(edge: Edge): boolean {
+    for (const type of this.edgeTypeFilters_()) {
+      if (!edge.neighborTypes.includes(type)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private updateCanUndoTile(): void {
@@ -467,7 +511,7 @@ export class MapService {
   }
 
   private pushCandidate(tile: Tile): void {
-    this.candidate_.update((c) => {
+    this.updateCandidate((c) => {
       if (c.isComplete()) {
         this.candidateStack.push(c);
       }
@@ -477,7 +521,19 @@ export class MapService {
 
   private popCandidate(): void {
     const c = this.candidateStack.pop();
-    this.candidate_.set(c ?? new Tile());
+    this.setCandidate(c ?? new Tile());
+  }
+
+  private setCandidate(candidate: Tile): void {
+    if (candidate === this.candidate_()) {
+      return;
+    }
+    this.candidate_.set(candidate);
+    this.edgeTypeFilters_.set(new Set());
+  }
+
+  private updateCandidate(update: (candidate: Tile) => Tile): void {
+    this.setCandidate(update(this.candidate_()));
   }
 
   private updateTiles(): void {
@@ -492,11 +548,13 @@ export class MapService {
     const neighbors = coordinate.neighbors();
     let all = 0;
     let good = 0;
+    const neighborTypes: TileType[] = [];
     for (let i = 0; i < neighbors.length; ++i) {
       const tile = this.tileMap.get(tileMapKey(neighbors[i]));
       if (tile) {
         const a = candidate.getItem((i + rotation) % 6);
         const b = tile.item.getItem(oppositeDirection(i));
+        neighborTypes.push(b);
         const matches = this.doesMatch(a, b);
         if (
           (this.onlyMatch.includes(a) || this.onlyMatch.includes(b)) &&
@@ -511,7 +569,7 @@ export class MapService {
       }
     }
     if (all !== 0) {
-      return new Edge(all, good);
+      return new Edge(all, good, neighborTypes);
     }
     return null;
   }

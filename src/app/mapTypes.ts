@@ -180,6 +180,7 @@ export class Edge {
   constructor(
     public readonly all: number,
     public readonly good: number,
+    public readonly neighborTypes: TileType[] = [],
   ) {}
 
   public isGood(): boolean {

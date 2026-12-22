@@ -8,7 +8,11 @@ import {
 } from '@angular/core';
 import { MapService, tileMapKey } from './map.service';
 import { DebugService } from './debug.service';
-import { LogicalCoordinate, TileType, tileTypes } from './mapTypes';
+import {
+  LogicalCoordinate,
+  TileType,
+  tileTypes as tileTypeConfigs,
+} from './mapTypes';
 import { NgStyle } from '@angular/common';
 import { CandidateDisplayComponent } from './candidateDisplay.component';
 import { SummaryItemComponent } from './summary-item.component';
@@ -33,10 +37,12 @@ export class SidebarComponent {
     viewChild<ElementRef<HTMLAnchorElement>>('downloader');
   private readonly uploader =
     viewChild<ElementRef<HTMLInputElement>>('uploader');
-  public readonly tileTypes = tileTypes;
+  public get tileTypes() {
+    return tileTypeConfigs;
+  }
 
   public tileKeys(): TileType[] {
-    return Object.keys(tileTypes)
+    return Object.keys(tileTypeConfigs)
       .map(Number)
       .filter((k): k is TileType => !isNaN(k));
   }
@@ -46,6 +52,7 @@ export class SidebarComponent {
   public canAddTile = computed(() => !this.mapService.candidate().isComplete());
   public canClearTile = computed(() => !this.mapService.candidate().isEmpty());
   public summaryItems = computed(() => this.calculateSummary());
+  public edgeTypeFilters = this.mapService.edgeTypeFilters;
   public showDebug = this.debugService.showDebug;
 
   public onDebugClick(event: MouseEvent) {
@@ -53,7 +60,7 @@ export class SidebarComponent {
   }
 
   public getColor(type: TileType): string {
-    return tileTypes[type].color;
+    return tileTypeConfigs[type].color;
   }
 
   public addTile(type: TileType) {
@@ -62,6 +69,17 @@ export class SidebarComponent {
 
   public fillTile(type: TileType) {
     this.mapService.fillTile(type);
+  }
+
+  public canFilterEdgeType(type: TileType): boolean {
+    return this.mapService.canFilterEdgeType(type);
+  }
+
+  public setEdgeTypeFilter(type: TileType, event: Event): void {
+    this.mapService.setEdgeTypeFilter(
+      type,
+      (event.target as HTMLInputElement).checked,
+    );
   }
 
   public undoPlacement(event: MouseEvent) {
@@ -126,7 +144,7 @@ export class SidebarComponent {
 
     const marks = new Set(this.mapService.marks().map((m) => tileMapKey(m)));
 
-    for (const edge of this.mapService.edges()) {
+    for (const edge of this.mapService.filteredEdges()) {
       if (!edge.item.isGood()) {
         continue;
       }

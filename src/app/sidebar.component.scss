@@ -2,9 +2,14 @@
   margin-top: 20px;
   display: grid;
   width: 100%;
-  grid-template-columns: auto 1fr 1fr;
+  grid-template-columns: auto auto 1fr 1fr;
   flex-direction: column;
   gap: 10px;
+}
+
+.edge-filter {
+  align-self: center;
+  justify-self: center;
 }
 
 .candidate-container {

@@ -449,9 +449,132 @@ describe('MapService', () => {
       service.reset();
     });
 
+    function loadSeparatedTiles() {
+      service.deserializeGame(
+        JSON.stringify({
+          offset: { x: 0, y: 0 },
+          zoomLevel: 0,
+          tiles: [
+            {
+              coordinate: new LogicalCoordinate(0, 0),
+              item: [
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+              ],
+            },
+            {
+              coordinate: new LogicalCoordinate(10, 0),
+              item: [
+                TileType.Forest,
+                TileType.Forest,
+                TileType.Forest,
+                TileType.Forest,
+                TileType.Forest,
+                TileType.Forest,
+              ],
+            },
+          ],
+        }),
+      );
+      service.addTile(TileType.Forest);
+      service.fillTile(TileType.Grassland);
+    }
+
+    it.each([
+      {
+        first: TileType.Grassland,
+        fill: TileType.Field,
+        enabled: [
+          TileType.Grassland,
+          TileType.Field,
+          TileType.Lake,
+          TileType.WaterStation,
+        ],
+      },
+      {
+        first: TileType.Town,
+        fill: TileType.Town,
+        enabled: [TileType.Town],
+      },
+    ])(
+      'enables only types that match candidate sides ($first, $fill)',
+      ({ first, fill, enabled }) => {
+        service.addTile(first);
+        service.fillTile(fill);
+
+        const tileTypes = Object.values(TileType).filter(
+          (type) => typeof type === 'number',
+        );
+        expect(
+          tileTypes.filter((type) => service.canFilterEdgeType(type)),
+        ).toEqual(enabled);
+      },
+    );
+
+    it('should match selected types on actual facing sides at exact positions', () => {
+      service.deserializeGame(
+        JSON.stringify({
+          offset: { x: 0, y: 0 },
+          zoomLevel: 0,
+          tiles: [
+            {
+              coordinate: new LogicalCoordinate(1, 0),
+              item: [
+                TileType.Forest,
+                TileType.Forest,
+                TileType.Forest,
+                TileType.Forest,
+                TileType.Field,
+                TileType.Forest,
+              ],
+            },
+            {
+              coordinate: new LogicalCoordinate(-1, 0),
+              item: [
+                TileType.Grassland,
+                TileType.Lake,
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+              ],
+            },
+          ],
+        }),
+      );
+      service.addTile(TileType.Field);
+      service.fillTile(TileType.Grassland);
+
+      expect(findEdge(service.edges(), 0, 0)?.item.neighborTypes).toEqual([
+        TileType.Field,
+        TileType.Lake,
+      ]);
+
+      service.setEdgeTypeFilter(TileType.Field, true);
+      service.setEdgeTypeFilter(TileType.Lake, true);
+
+      expect(
+        service.filteredEdges().map((edge) => tileMapKey(edge.coordinate)),
+      ).toEqual(['0,0']);
+    });
+
+    it('should determine filter eligibility without calculating edge positions', () => {
+      const newService = new MapService();
+      newService.fillTile(TileType.Grassland);
+      const getEdges = vi.spyOn(newService as any, 'getEdges');
+
+      expect(newService.canFilterEdgeType(TileType.Lake)).toBe(true);
+      expect(getEdges).not.toHaveBeenCalled();
+    });
+
     it('should return empty when candidate is not complete', () => {
       service.addTile(TileType.Grassland);
       expect(service.edges()).toHaveLength(0);
+      expect(service.canFilterEdgeType(TileType.Grassland)).toBe(false);
     });
 
     it('should return edges for free neighbors', () => {
@@ -591,6 +714,84 @@ describe('MapService', () => {
       expect(edgeAt0_m1).toBeDefined();
       expect(edgeAt0_m1!.item.all).toBe(1);
       expect(edgeAt0_m1!.item.good).toBe(1);
+    });
+
+    it('should filter by all selected neighboring types without losing unfiltered positions', () => {
+      loadSeparatedTiles();
+
+      const allCoordinates = service
+        .edges()
+        .map((edge) => tileMapKey(edge.coordinate));
+      expect(
+        service.filteredEdges().map((edge) => tileMapKey(edge.coordinate)),
+      ).toEqual(allCoordinates);
+      expect(service.canFilterEdgeType(TileType.Grassland)).toBe(true);
+      expect(service.canFilterEdgeType(TileType.Forest)).toBe(true);
+
+      service.setEdgeTypeFilter(TileType.Grassland, true);
+      expect(service.filteredEdges().length).toBeGreaterThan(0);
+      expect(
+        service
+          .filteredEdges()
+          .every((edge) =>
+            edge.item.neighborTypes.includes(TileType.Grassland),
+          ),
+      ).toBe(true);
+
+      service.setEdgeTypeFilter(TileType.Forest, true);
+      expect(service.filteredEdges()).toHaveLength(0);
+      expect(service.canFilterEdgeType(TileType.Grassland)).toBe(true);
+      expect(service.canFilterEdgeType(TileType.Forest)).toBe(true);
+      expect(service.canAddCandidate(new LogicalCoordinate(1, 0), true)).toBe(
+        true,
+      );
+
+      service.setEdgeTypeFilter(TileType.Grassland, false);
+      expect(service.filteredEdges().length).toBeGreaterThan(0);
+      expect(
+        service
+          .filteredEdges()
+          .every((edge) => edge.item.neighborTypes.includes(TileType.Forest)),
+      ).toBe(true);
+    });
+
+    it('should retain filters across board edits and clear them on candidate changes', () => {
+      loadSeparatedTiles();
+      service.setEdgeTypeFilter(TileType.Forest, true);
+      const candidate = service.candidate();
+      service.addMark(new LogicalCoordinate(2, 0));
+      expect(service.edgeTypeFilters().has(TileType.Forest)).toBe(true);
+      expect(service.candidate()).toBe(candidate);
+
+      service.deserializeGame(
+        JSON.stringify({
+          offset: { x: 0, y: 0 },
+          zoomLevel: 0,
+          tiles: [
+            {
+              coordinate: new LogicalCoordinate(0, 0),
+              item: [
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+                TileType.Grassland,
+              ],
+            },
+          ],
+        }),
+      );
+      expect(service.candidate()).toBe(candidate);
+      expect(service.edgeTypeFilters().has(TileType.Forest)).toBe(true);
+      expect(service.filteredEdges()).toHaveLength(0);
+
+      service.rotateCandidate(1);
+      expect(service.edgeTypeFilters().size).toBe(0);
+
+      service.setEdgeTypeFilter(TileType.Grassland, true);
+      service.reset();
+      expect(service.edgeTypeFilters().size).toBe(0);
     });
   });
 
